@@ -15,7 +15,7 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 | Agent loop | `src/loop.mjs`: screenshot → model → batched actions → screenshot, `previous_response_id`, safety checks |
 | Sees it happening | a glowing border frame on every display plus a Freebuff badge that follows the pointer |
 | Overlay while running | always-on-top frameless Electron window |
-| Escape / Stop | global `Escape` shortcut plus a Stop button; the abort signal is checked before every action |
+| Escape / Stop | global `Escape` shortcut plus a Stop button: it aborts the task, closes the overlays and exits with code 2, checked before every action |
 | Runs end to end | `freebuff-use run "task"` needs only `OPENAI_API_KEY` |
 
 ## While it works

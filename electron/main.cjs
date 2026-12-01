@@ -127,6 +127,8 @@ function stop(reason) {
   clearDecorations();
   log(`stopped (${reason})`);
   update({ phase: "stopped", reason, step: state.step });
+  // The human took the computer back: end the run, do not linger.
+  setTimeout(() => app.exit(2), 400);
 }
 
 async function captureScreen() {
@@ -180,7 +182,14 @@ async function main() {
     if (script) {
       update({ phase: "running", task: "scripted actions", step: 0 });
       await executeActions(computer, script, {
-        onAction: async (action) => log(`action ${describeAction(action)}`),
+        onAction: async (action) => {
+          if (state.stopped) {
+            const error = new Error("stopped by the human");
+            error.name = "AbortedError";
+            throw error;
+          }
+          log(`action ${describeAction(action)}`);
+        },
       });
       if (flag("shot-out")) {
         const png = await captureScreen();
