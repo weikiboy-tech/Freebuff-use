@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Freebuff is using your computer</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: transparent; font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; }
+  .pill {
+    display: flex; align-items: center; gap: 12px; margin: 10px;
+    padding: 12px 14px; border-radius: 16px;
+    background: rgba(18, 20, 28, 0.94); color: #eef2ff;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.09);
+    -webkit-app-region: drag;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 0 0 rgba(56,189,248,0.7); animation: pulse 1.6s infinite; flex: none; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(56,189,248,0.6); } 70% { box-shadow: 0 0 0 12px rgba(56,189,248,0); } 100% { box-shadow: 0 0 0 0 rgba(56,189,248,0); } }
+  .text { flex: 1; min-width: 0; }
+  .title { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; }
+  .detail { font-size: 12px; color: #a9b3c9; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button {
+    -webkit-app-region: no-drag; flex: none; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
+    color: #eef2ff; border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+  }
+  button:hover { background: rgba(255,255,255,0.16); }
+  kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); color: #cbd5e1; }
+  body.stopped .dot { background: #f87171; animation: none; }
+  body.done .dot { background: #34d399; animation: none; }
+</style></head>
+<body>
+  <div class="pill">
+    <span class="dot"></span>
+    <div class="text">
+      <div class="title" id="title">Freebuff is using your computer</div>
+      <div class="detail" id="detail">Starting…</div>
+    </div>
+    <button id="stop">Stop</button>
+    <kbd>Esc</kbd>
+  </div>
+<script>
+  const title = document.getElementById("title");
+  const detail = document.getElementById("detail");
+  document.getElementById("stop").onclick = () => window.fb.stop();
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") window.fb.stop(); });
+  window.fb.onState((state) => {
+    document.body.className = state.phase === "stopped" ? "stopped" : state.phase === "done" ? "done" : "";
+    if (state.phase === "stopped") { title.textContent = "Stopped"; detail.textContent = "Freebuff no longer controls the computer."; return; }
+    if (state.phase === "error") { title.textContent = "Freebuff stopped on an error"; detail.textContent = state.error || ""; return; }
+    if (state.phase === "done") { title.textContent = "Task finished"; detail.textContent = state.summary || ""; return; }
+    title.textContent = "Freebuff is using your computer";
+    detail.textContent = state.step ? `Step ${state.step} · ${state.detail || ""}` : (state.task || "Working…");
+  });
+</script>
+</body></html>

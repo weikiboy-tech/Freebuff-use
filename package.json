@@ -1,0 +1,17 @@
+{
+  "name": "freebuff-use",
+  "version": "0.1.0",
+  "description": "Desktop computer use for Freebuff: full screen, real mouse and keyboard, a visible overlay and Escape to stop.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "freebuff-use": "src/cli.mjs" },
+  "main": "src/cli.mjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "doctor": "node src/cli.mjs doctor",
+    "test": "node --test test/"
+  },
+  "files": ["src", "electron", "README.md", "LICENSE"],
+  "dependencies": { "electron": "^45.5.0" }
+}
