@@ -19,6 +19,10 @@ const HELP = `freebuff-use - let an agent use this computer
   freebuff-use act '<json actions>'
       Execute one action batch without a model (testing, scripted demos).
 
+  freebuff-use see [--process chrome] [--json]
+      Print what the agent sees: the accessibility tree of a window - window
+      title, every named control, roles, values and rectangles. No screenshots.
+
   freebuff-use doctor
       Check platform, driver, permissions and API key.
 
@@ -31,7 +35,7 @@ const flags = {};
 const words = [];
 for (let i = 0; i < argv.length; i += 1) {
   const token = argv[i];
-  if (token === "--acknowledge-safety" || token === "--headless") flags[token.slice(2)] = true;
+  if (token === "--acknowledge-safety" || token === "--headless" || token === "--json") flags[token.slice(2)] = true;
   else if (token.startsWith("--")) flags[token.slice(2)] = argv[++i];
   else words.push(token);
 }
@@ -82,6 +86,20 @@ async function main() {
     const actions = words.join(" ");
     if (!actions) throw new Error("act needs a JSON action array");
     return process.exit(await launch(["--actions", actions, ...(flags.headless ? ["--headless"] : []), ...(flags["shot-out"] ? ["--shot-out", String(flags["shot-out"])] : [])]));
+  }
+  if (command === "see") {
+    const { createDesktop } = await import("./desktop/index.mjs");
+    const { renderView } = await import("./screen/view.mjs");
+    const driver = createDesktop();
+    if (typeof driver.observe !== "function") throw new Error("see is only implemented on Windows so far");
+    const limit = Number(flags.max ?? 260);
+    const view = await driver.observe({ process: flags.process ?? "", title: flags.title ?? "", max: limit });
+    if (flags.json) {
+      console.log(JSON.stringify(view, null, 2));
+      return process.exit(0);
+    }
+    console.log(renderView(view, { max: limit }));
+    return process.exit(0);
   }
   if (command === "run") {
     const task = words.join(" ").trim();

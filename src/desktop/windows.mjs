@@ -1,6 +1,8 @@
 // Windows input driver: user32 through a small PowerShell interop shim.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 
@@ -122,6 +124,20 @@ export class WindowsDesktop {
     });
   }
 
+  // Read the window as a UI Automation tree instead of a picture.
+  async observe({ process = "", title = "", depth = 14, max = 700 } = {}) {
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "uia.ps1");
+    const args = [
+      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", script, "-MaxDepth", String(depth), "-MaxNodes", String(max),
+    ];
+    if (process) args.push("-Process", process);
+    if (title) args.push("-Title", title);
+    const { stdout } = await run("powershell", args, { maxBuffer: 32 * 1024 * 1024 });
+    const text = stdout.trim();
+    if (!text) throw new Error("the accessibility query returned nothing");
+    return JSON.parse(text);
+  }
   async wait(ms) {
     await new Promise((resolve) => setTimeout(resolve, ms));
   }

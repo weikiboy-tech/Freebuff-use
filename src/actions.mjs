@@ -2,7 +2,7 @@
 // keypress, type, wait, screenshot) and its dispatcher.
 import { formatCombo, normalizeButton, normalizeDragPath } from "./keys.mjs";
 
-export const ACTION_TYPES = ["click", "double_click", "drag", "move", "scroll", "type", "keypress", "wait", "screenshot"];
+export const ACTION_TYPES = ["click_element", "click", "double_click", "drag", "move", "scroll", "type", "keypress", "wait", "screenshot"];
 
 const num = (value, label) => {
   const n = Number(value);
@@ -12,6 +12,9 @@ const num = (value, label) => {
 
 export async function executeAction(computer, action, defaultWaitMs = 1000) {
   switch (action.type) {
+    case "click_element":
+      if (typeof computer.clickElement !== "function") throw new Error("this platform cannot click elements by name");
+      return computer.clickElement({ name: action.name, index: action.index });
     case "click":
       return computer.click(num(action.x, "click.x"), num(action.y, "click.y"), action.button ?? "left", action.keys ?? []);
     case "double_click":
@@ -50,6 +53,7 @@ export async function executeActions(computer, actions, { onAction, defaultWaitM
 export function describeAction(action) {
   const at = action.type !== "type" && action.type !== "keypress" ? `${action.x},${action.y}` : "";
   switch (action.type) {
+    case "click_element": return `click element ${JSON.stringify(action.name ?? action.index)}`;
     case "click": return `click ${action.button ?? "left"} ${at}`;
     case "double_click": return `double click ${at}`;
     case "move": return `move ${at}`;

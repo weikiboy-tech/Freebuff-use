@@ -9,7 +9,7 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 
 | ChatGPT behaviour | here |
 |---|---|
-| Sees the whole screen | Electron `desktopCapturer`, full display at native scale, next to a fresh screenshot after every action |
+| Sees the window | the UI Automation tree of the active window: title, process, every named control with role, value and rectangle - no pixels |
 | Controls the whole computer | OS-level input: `xdotool` on X11, `cliclick` + AppleScript on macOS, `user32` via PowerShell on Windows |
 | Same action space | `click`, `double_click`, `drag`, `move`, `scroll`, `keypress`, `type`, `wait`, `screenshot` as one batched turn |
 | Agent loop | `src/loop.mjs`: screenshot → model → batched actions → screenshot, `previous_response_id`, safety checks |
@@ -27,6 +27,30 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 - Both are click-through and never take focus, so they cannot get in the way of
   what is being controlled. `--headless` hides them.
 
+## How it sees
+
+The agent does not look at pictures. After every action it reads the UI
+Automation tree of the window it works in (`src/desktop/uia.ps1`):
+
+```
+ACTIVE WINDOW: "Your Repositories - Google Chrome" (chrome) rect 54,58,1221,634
+FOCUSED: [22] Edit "Adress- und Suchleiste" value="github.com/..."
+[19] Document "Releases - weikiboy-tech/Freebuff-use" @62,179,1205,505
+[27] TabItem "Your Repositories" @327,58,255,41
+```
+
+That is more complete than a screenshot and far cheaper: exact roles, names,
+text field contents and hit rectangles. Because every element has a rectangle,
+the agent can act on a name instead of guessing pixels:
+
+    freebuff-use see --process chrome          # what the agent sees
+    freebuff-use act '[{"type":"click_element","name":"Your Repositories"}]'
+
+Caveats worth knowing: Chromium apps only expose their page content when they
+run with `--force-renderer-accessibility` (plain Chrome does not enable it on
+its own), Electron apps expose almost nothing until they enable accessibility,
+and games or canvas apps expose no tree at all. For those, `--shot-out` still
+saves a screenshot and the border/badge overlays show what is being touched.
 ## Install
 
     npm install
