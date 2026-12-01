@@ -51,6 +51,19 @@ run with `--force-renderer-accessibility` (plain Chrome does not enable it on
 its own), Electron apps expose almost nothing until they enable accessibility,
 and games or canvas apps expose no tree at all. For those, `--shot-out` still
 saves a screenshot and the border/badge overlays show what is being touched.
+### Measured on Windows 11, 1920x1080
+
+| Window | nodes | named | observe (avg of 3) |
+|---|---|---|---|
+| Chrome, GitHub page | 103 | 103 | 1.14 s |
+| Explorer | 89-93 | 89-93 | 1.28 s |
+| Notepad, 10k-char document | 20 | 20 | 1.05 s |
+| Electron app (Freebuff) | 2 | 2 | 0.98 s |
+
+Spread inside one window stayed under 60 ms, so the cost is the tree walk,
+not jitter. Clicks by name were verified across windows: Explorer's address
+bar took focus, and clicking "Issues" in Chrome changed the observed title to
+"Assigned to me - Issues".
 ## Install
 
     npm install
