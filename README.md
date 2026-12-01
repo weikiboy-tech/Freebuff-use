@@ -49,8 +49,16 @@ the agent can act on a name instead of guessing pixels:
 Caveats worth knowing: Chromium apps only expose their page content when they
 run with `--force-renderer-accessibility` (plain Chrome does not enable it on
 its own), Electron apps expose almost nothing until they enable accessibility,
-and games or canvas apps expose no tree at all. For those, `--shot-out` still
-saves a screenshot and the border/badge overlays show what is being touched.
+and games or canvas apps expose no tree at all. That is exactly where the fallback kicks in, and it is a fallback, not the default:
+
+- Every observation counts the named elements. Below `--fallback-min` (5) the
+  agent gets one downscaled screenshot as well: 1280 px wide, JPEG q62, 78-90 KB
+  in practice, about 1.1k image tokens.
+- `--screenshots fallback|always|never` controls it; `fallback` is the default.
+- Measured: an Electron window (2 named elements) attaches a 90 KB JPEG, a
+  Chrome page with 139 named elements attaches nothing, `--screenshots never`
+  stays text only, `--screenshots always` attaches even when the tree is rich.
+
 ### Measured on Windows 11, 1920x1080
 
 | Window | nodes | named | observe (avg of 3) |
