@@ -18,6 +18,15 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 | Escape / Stop | global `Escape` shortcut plus a Stop button; the abort signal is checked before every action |
 | Runs end to end | `freebuff-use run "task"` needs only `OPENAI_API_KEY` |
 
+## While it works
+
+- A glowing border frame lights up the outer edge of every display, so it is
+  obvious that the computer is being used - on all monitors, not just one.
+- A small Freebuff badge rides next to the pointer and shows where the agent
+  is acting right now.
+- Both are click-through and never take focus, so they cannot get in the way of
+  what is being controlled. `--headless` hides them.
+
 ## Install
 
     npm install
