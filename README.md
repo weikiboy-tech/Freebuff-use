@@ -48,12 +48,13 @@ Environment: `OPENAI_COMPUTER_MODEL` (default `computer-use-preview`),
 
 ## Status
 
-- Unit tests: `npm test` (action space, key translation, batching).
-- Verified on Linux/X11 in a headless VM: full-screen capture (1440x900 PNG),
-  overlay window present on the X server, global Escape registered, actions
-  dispatched through the app (`{"ok":true}`).
-- Not verified there: that clicks land inside third-party windows (the bare
-  Xvfb has no window manager, so focus behaves differently than on a real
-  desktop), and the model loop itself (needs an API key).
-- macOS and Windows drivers are implemented but could not be run in this
-  Linux environment.
+- Unit tests: `npm test`, 6/6 on Windows.
+- Verified on Windows 11 against a real desktop: the overlay renders above other
+  windows, the global Escape shortcut registers, the user32 driver moves the
+  real pointer and scrolls live windows, and `act --shot-out` writes a
+  full-screen PNG (3840x1080) through Electron's desktopCapturer.
+- Verified earlier on Linux/X11: same capture and overlay on a virtual display.
+- Not verified: a click landing inside a third-party window (the driver sends
+  it, but no automated assertion confirmed the effect), and the model loop,
+  which needs `OPENAI_API_KEY`.
+- The macOS driver is implemented but has not been run.
