@@ -146,19 +146,26 @@ async function captureScreen() {
 async function main() {
   const { createDesktop } = await import("../src/desktop/index.mjs");
   const { executeActions, describeAction } = await import("../src/actions.mjs");
-  const { findElement, elementCenter } = await import("../src/screen/view.mjs");
+  const { findElement, elementCenter, closestNames } = await import("../src/screen/view.mjs");
 
   const driver = createDesktop();
   let lastView = null;
+  const observeOptions = {
+    process: typeof flag("observe-process") === "string" ? flag("observe-process") : "",
+    title: typeof flag("observe-title") === "string" ? flag("observe-title") : "",
+  };
   const observe = async (options = {}) => {
     if (typeof driver.observe !== "function") throw new Error("observing the screen is only implemented on Windows so far");
-    lastView = await driver.observe(options);
+    lastView = await driver.observe({ ...observeOptions, ...options });
     return lastView;
   };
   const clickElement = async ({ name, index } = {}) => {
     const view = lastView ?? (await observe());
     const element = findElement(view, { name, index });
-    if (!element) throw new Error("no element matches " + JSON.stringify(name ?? index));
+    if (!element) {
+      const near = closestNames(view, name).map((n) => JSON.stringify(n)).join(", ");
+      throw new Error("no element matches " + JSON.stringify(name ?? index) + (near ? "; closest names: " + near : "; this window exposes no such name"));
+    }
     const center = elementCenter(element);
     if (!center) throw new Error("that element has no usable rectangle");
     return driver.click(center.x, center.y);

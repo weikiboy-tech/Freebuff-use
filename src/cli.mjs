@@ -47,6 +47,14 @@ async function electronBinary() {
   return binary;
 }
 
+// Which window the agent should look at and act in.
+function windowFlags(flags) {
+  const extra = [];
+  if (flags.process) extra.push("--observe-process", String(flags.process));
+  if (flags.title) extra.push("--observe-title", String(flags.title));
+  return extra;
+}
+
 function launch(extra) {
   return new Promise(async (resolve, reject) => {
     let binary;
@@ -85,7 +93,7 @@ async function main() {
   if (command === "act") {
     const actions = words.join(" ");
     if (!actions) throw new Error("act needs a JSON action array");
-    return process.exit(await launch(["--actions", actions, ...(flags.headless ? ["--headless"] : []), ...(flags["shot-out"] ? ["--shot-out", String(flags["shot-out"])] : [])]));
+    return process.exit(await launch(["--actions", actions, ...(flags.headless ? ["--headless"] : []), ...(flags["shot-out"] ? ["--shot-out", String(flags["shot-out"])] : []), ...windowFlags(flags)]));
   }
   if (command === "see") {
     const { createDesktop } = await import("./desktop/index.mjs");
@@ -110,6 +118,7 @@ async function main() {
     if (flags["max-steps"]) extra.push("--max-steps", String(flags["max-steps"]));
     if (flags["acknowledge-safety"]) extra.push("--acknowledge-safety");
     if (flags.headless) extra.push("--headless");
+    extra.push(...windowFlags(flags));
     return process.exit(await launch(extra));
   }
   console.log(HELP);

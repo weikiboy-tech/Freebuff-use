@@ -68,3 +68,25 @@ export function elementCenter(element) {
   if (![x, y, w, h].every(Number.isFinite)) return null;
   return { x: Math.round(x + w / 2), y: Math.round(y + h / 2) };
 }
+
+// When nothing matches, tell the agent what does exist instead of leaving it blind.
+export function closestNames(view, name, limit = 6) {
+  const wanted = String(name ?? "").trim().toLowerCase();
+  const names = (view?.elements ?? [])
+    .map((e) => (e.name || e.value || "").trim())
+    .filter((n) => n !== "");
+  const bigrams = (text) => {
+    const set = new Set();
+    for (let i = 0; i < text.length - 1; i += 1) set.add(text.slice(i, i + 2));
+    return set;
+  };
+  const target = bigrams(wanted);
+  const scored = names.map((n) => {
+    const own = bigrams(n.toLowerCase());
+    let shared = 0;
+    for (const g of target) if (own.has(g)) shared += 1;
+    const bonus = n.toLowerCase().includes(wanted) || wanted.includes(n.toLowerCase()) ? 1 : 0;
+    return { n, score: shared + bonus };
+  });
+  return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.n);
+}
