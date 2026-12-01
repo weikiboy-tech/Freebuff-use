@@ -102,6 +102,12 @@ async function main() {
       await executeActions(computer, script, {
         onAction: async (action) => log(`action ${describeAction(action)}`),
       });
+      if (flag("shot-out")) {
+        const png = await captureScreen();
+        const out = String(flag("shot-out"));
+        require("node:fs").writeFileSync(out, png);
+        log("wrote " + out + " (" + png.length + " bytes)");
+      }
       update({ phase: "done", step: 0, summary: "scripted actions executed" });
       console.log(JSON.stringify({ ok: true, mode: "actions", platform: driver.name }));
     } else {
