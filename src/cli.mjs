@@ -81,7 +81,7 @@ async function main() {
   if (command === "act") {
     const actions = words.join(" ");
     if (!actions) throw new Error("act needs a JSON action array");
-    return process.exit(await launch(["--actions", actions, ...(flags.headless ? ["--headless"] : [])]));
+    return process.exit(await launch(["--actions", actions, ...(flags.headless ? ["--headless"] : []), ...(flags["shot-out"] ? ["--shot-out", String(flags["shot-out"])] : [])]));
   }
   if (command === "run") {
     const task = words.join(" ").trim();
