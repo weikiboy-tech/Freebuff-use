@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Freebuff is using your computer</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  .frame {
+    position: absolute; inset: 0; pointer-events: none;
+    box-shadow:
+      inset 0 0 0 5px rgba(56, 189, 248, 1),
+      inset 0 0 24px 8px rgba(56, 189, 248, 0.75),
+      inset 0 0 120px 26px rgba(99, 102, 241, 0.45);
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+  .edge {
+    position: absolute; pointer-events: none;
+    background: linear-gradient(90deg, #22d3ee, #38bdf8, #818cf8, #38bdf8, #22d3ee);
+    box-shadow: 0 0 22px 6px rgba(56, 189, 248, 0.85);
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+  .edge.top { left: 0; right: 0; top: 0; height: 5px; }
+  .edge.bottom { left: 0; right: 0; bottom: 0; height: 5px; }
+  .edge.left { top: 0; bottom: 0; left: 0; width: 5px; background: linear-gradient(180deg, #22d3ee, #38bdf8, #818cf8, #38bdf8, #22d3ee); }
+  .edge.right { top: 0; bottom: 0; right: 0; width: 5px; background: linear-gradient(180deg, #22d3ee, #38bdf8, #818cf8, #38bdf8, #22d3ee); }
+  .corner { position: absolute; width: 320px; height: 320px; filter: blur(46px); opacity: 0.55; }
+  .corner.a { top: -110px; left: -110px; background: radial-gradient(circle, #38bdf8, transparent 70%); }
+  .corner.b { bottom: -110px; right: -110px; background: radial-gradient(circle, #818cf8, transparent 70%); }
+  .corner.c { top: -110px; right: -110px; background: radial-gradient(circle, #22d3ee, transparent 70%); opacity: 0.4; }
+  .corner.d { bottom: -110px; left: -110px; background: radial-gradient(circle, #6366f1, transparent 70%); opacity: 0.4; }
+  @keyframes breathe { 0%, 100% { opacity: 0.82; } 50% { opacity: 1; } }
+</style></head>
+<body>
+  <div class="frame"></div>
+  <div class="edge top"></div>
+  <div class="edge bottom"></div>
+  <div class="edge left"></div>
+  <div class="edge right"></div>
+  <div class="corner a"></div>
+  <div class="corner b"></div>
+  <div class="corner c"></div>
+  <div class="corner d"></div>
+</body></html>

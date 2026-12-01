@@ -13,6 +13,7 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 | Controls the whole computer | OS-level input: `xdotool` on X11, `cliclick` + AppleScript on macOS, `user32` via PowerShell on Windows |
 | Same action space | `click`, `double_click`, `drag`, `move`, `scroll`, `keypress`, `type`, `wait`, `screenshot` as one batched turn |
 | Agent loop | `src/loop.mjs`: screenshot → model → batched actions → screenshot, `previous_response_id`, safety checks |
+| Sees it happening | a glowing border frame on every display plus a Freebuff badge that follows the pointer |
 | Overlay while running | always-on-top frameless Electron window |
 | Escape / Stop | global `Escape` shortcut plus a Stop button; the abort signal is checked before every action |
 | Runs end to end | `freebuff-use run "task"` needs only `OPENAI_API_KEY` |

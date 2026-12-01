@@ -21,6 +21,7 @@ function createOverlay() {
     height: 108,
     x: Math.round(width / 2 - 260),
     y: 18,
+    show: false,
     frame: false,
     transparent: true,
     resizable: false,
@@ -33,9 +34,85 @@ function createOverlay() {
   });
   state.overlay.setAlwaysOnTop(true, "screen-saver");
   state.overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  state.overlay.once("ready-to-show", () => {
+    if (flag("headless")) state.overlay.hide();
+    else state.overlay.showInactive();
+  });
   state.overlay.loadFile(path.join(__dirname, "overlay.html"));
-  if (flag("headless")) state.overlay.hide();
   return state.overlay;
+}
+
+let decorations = [];
+let cursorBadge = null;
+let cursorTimer = null;
+
+// A glowing frame on every display: the "Freebuff is using this computer" ring.
+function createDecorations() {
+  if (flag("headless")) return;
+  for (const display of screen.getAllDisplays()) {
+    const win = new BrowserWindow({
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: { contextIsolation: true },
+    });
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.loadFile(path.join(__dirname, "decor.html"));
+    win.once("ready-to-show", () => { if (!win.isDestroyed()) win.showInactive(); });
+    decorations.push(win);
+  }
+}
+
+// The badge that rides along with the pointer while the agent works.
+function createCursorBadge() {
+  if (flag("headless")) return;
+  cursorBadge = new BrowserWindow({
+    width: 52,
+    height: 52,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    focusable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    alwaysOnTop: true,
+  });
+  cursorBadge.setAlwaysOnTop(true, "screen-saver");
+  cursorBadge.setIgnoreMouseEvents(true);
+  cursorBadge.loadFile(path.join(__dirname, "cursor.html"));
+  cursorBadge.once("ready-to-show", () => {
+    if (!cursorBadge || cursorBadge.isDestroyed()) return;
+    cursorBadge.showInactive();
+    cursorTimer = setInterval(() => {
+      if (!cursorBadge || cursorBadge.isDestroyed()) return;
+      const point = screen.getCursorScreenPoint();
+      const area = screen.getDisplayNearestPoint(point).bounds;
+      const x = Math.min(point.x + 16, area.x + area.width - 56);
+      const y = Math.min(point.y + 16, area.y + area.height - 56);
+      cursorBadge.setPosition(Math.max(area.x, x), Math.max(area.y, y));
+    }, 40);
+  });
+}
+
+function clearDecorations() {
+  if (cursorTimer) clearInterval(cursorTimer);
+  cursorTimer = null;
+  if (cursorBadge && !cursorBadge.isDestroyed()) cursorBadge.destroy();
+  cursorBadge = null;
+  for (const win of decorations) if (!win.isDestroyed()) win.destroy();
+  decorations = [];
 }
 
 function update(payload) {
@@ -47,6 +124,7 @@ function stop(reason) {
   state.stopped = true;
   state.controller.abort();
   state.controller = new AbortController();
+  clearDecorations();
   log(`stopped (${reason})`);
   update({ phase: "stopped", reason, step: state.step });
 }
@@ -86,6 +164,8 @@ async function main() {
   const script = typeof flag("actions") === "string" ? JSON.parse(flag("actions")) : null;
 
   createOverlay();
+  createDecorations();
+  createCursorBadge();
   app.on("web-contents-created", () => {});
   ipcMain.on("stop", () => stop("button"));
 
