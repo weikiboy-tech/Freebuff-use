@@ -52,6 +52,8 @@ function windowFlags(flags) {
   const extra = [];
   if (flags.process) extra.push("--observe-process", String(flags.process));
   if (flags.title) extra.push("--observe-title", String(flags.title));
+  if (flags.screenshots) extra.push("--screenshots", String(flags.screenshots));
+  if (flags["fallback-min"]) extra.push("--fallback-min", String(flags["fallback-min"]));
   return extra;
 }
 

@@ -143,6 +143,26 @@ async function captureScreen() {
   return sources[0].thumbnail.toPNG();
 }
 
+// A screenshot is the fallback, not the default: only when the accessibility
+// tree is too thin to act on, and always downscaled so it stays cheap.
+const SHOT_MODE = () => {
+  const mode = flag("screenshots");
+  return typeof mode === "string" ? mode : "fallback";
+};
+const FALLBACK_MIN = () => Number(flag("fallback-min") ?? 5);
+
+async function captureSmall() {
+  const display = screen.getPrimaryDisplay();
+  const { width, height } = display.size;
+  const scale = Math.min(1, 1280 / Math.max(width, 1));
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) },
+  });
+  if (!sources.length) throw new Error("no screen source available");
+  return sources[0].thumbnail.toJPEG(62);
+}
+
 async function main() {
   const { createDesktop } = await import("../src/desktop/index.mjs");
   const { executeActions, describeAction } = await import("../src/actions.mjs");
@@ -157,6 +177,20 @@ async function main() {
   const observe = async (options = {}) => {
     if (typeof driver.observe !== "function") throw new Error("observing the screen is only implemented on Windows so far");
     lastView = await driver.observe({ ...observeOptions, ...options });
+    const named = (lastView.elements ?? []).filter((e) => (e.name || e.value || "").trim() !== "").length;
+    const mode = SHOT_MODE();
+    const wantsShot = mode === "always" || (mode === "fallback" && named < FALLBACK_MIN());
+    if (wantsShot) {
+      try {
+        const jpeg = await captureSmall();
+        lastView.fallbackImage = jpeg.toString("base64");
+        log("observe: " + named + " named elements, screenshot attached (" + Math.round(jpeg.length / 1024) + " KB jpeg)");
+      } catch (error) {
+        log("observe: " + named + " named elements, screenshot failed: " + error.message);
+      }
+    } else {
+      log("observe: " + named + " named elements, no screenshot needed");
+    }
     return lastView;
   };
   const clickElement = async ({ name, index } = {}) => {

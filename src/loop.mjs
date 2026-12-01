@@ -66,6 +66,15 @@ export function parseReply(text) {
   }
 }
 
+function observationContent(prefix, view) {
+  const parts = [{ type: "input_text", text: `${prefix}
+${renderView(view)}` }];
+  if (view?.fallbackImage) {
+    parts.push({ type: "input_image", image_url: `data:image/jpeg;base64,${view.fallbackImage}` });
+  }
+  return parts;
+}
+
 export async function runComputerUse(options) {
   const {
     task,
@@ -85,7 +94,7 @@ export async function runComputerUse(options) {
 
   const firstView = await computer.observe();
   let response = await createResponse(
-    { model, input: `${SYSTEM_INSTRUCTIONS}\n\nTask: ${task}\n\nCurrent screen:\n${renderView(firstView)}` },
+    { model, input: observationContent(`${SYSTEM_INSTRUCTIONS}\n\nTask: ${task}\n\nCurrent screen:`, firstView) },
     request,
   );
   let steps = 0;
@@ -115,7 +124,7 @@ export async function runComputerUse(options) {
     assertRunning(signal);
     const view = await computer.observe();
     response = await createResponse(
-      { model, previous_response_id: response.id, input: `Observation after your actions:\n${renderView(view)}` },
+      { model, previous_response_id: response.id, input: observationContent("Observation after your actions:", view) },
       request,
     );
   }

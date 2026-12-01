@@ -37,6 +37,7 @@ export function renderView(view, { max = 260 } = {}) {
   }
 
   if (shown === 0) lines.push("(this window exposes no named elements)");
+  if (view?.fallbackImage) lines.push("(a downscaled screenshot of the screen is attached)");
   const stats = view?.stats ?? {};
   if (stats.truncated) lines.push("(view truncated: the tree is larger than the limit)");
   return lines.join("\n");
