@@ -42,6 +42,20 @@ function Get-Title([IntPtr]$h) {
   return $sb.ToString()
 }
 
+# A UI Automation element can report an infinite bounding rectangle (virtualized
+# content, off-screen hosts). Casting that to Int32 throws "Cannot convert value
+# 8 to type System.Int32" and used to take the whole observation down; such
+# bounds become 0 instead, so the element is listed without a usable rectangle.
+function ConvertTo-FbRect($r) {
+  if ($null -eq $r) { return @(0, 0, 0, 0) }
+  $out = New-Object System.Collections.ArrayList
+  foreach ($v in @([double]$r.X, [double]$r.Y, [double]$r.Width, [double]$r.Height)) {
+    if ([double]::IsNaN($v) -or [double]::IsInfinity($v) -or $v -lt -2147483648 -or $v -gt 2147483647) { [void]$out.Add(0) }
+    else { [void]$out.Add([int][Math]::Round($v)) }
+  }
+  return $out.ToArray()
+}
+
 # Windows blocks SetForegroundWindow from a background process; attaching this
 # thread to the foreground thread and, failing that, a synthetic Alt press, are
 # the two accepted ways around it.
@@ -104,6 +118,13 @@ if ($Hwnd -ne 0 -and [FbWin]::IsWindow([IntPtr]$Hwnd)) {
     $target = $script:found
     Show-FbWindow $target
     Start-Sleep -Milliseconds 100
+  } else {
+    # Never fall back to whatever happens to be in front: a filter that matches
+    # nothing has to fail, or the agent would work in the wrong window.
+    $want = @()
+    if ($Process -ne "") { $want += "process=$Process" }
+    if ($Title -ne "") { $want += "title=$Title" }
+    throw ("no visible window matches " + ($want -join " "))
   }
 }
 if ($target -eq [IntPtr]::Zero) { $target = [FbWin]::GetForegroundWindow() }
@@ -144,13 +165,14 @@ while ($queue.Count -gt 0 -and $nodes.Count -lt $MaxNodes) {
   }
 
   if (-not $cur.IsOffscreen -and ($name -ne "" -or $value -ne "" -or $depth -eq 0)) {
-    $r = $cur.BoundingRectangle
+    $r = $null
+    try { $r = $cur.BoundingRectangle } catch { }
     [void]$nodes.Add([ordered]@{
       i       = $nodes.Count
       role    = $role
       name    = $name
       value   = $value
-      rect    = @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
+      rect    = (ConvertTo-FbRect $r)
       focus   = [bool]$cur.HasKeyboardFocus
       enabled = [bool]$cur.IsEnabled
     })
