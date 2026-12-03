@@ -14,6 +14,11 @@ const flag = (name) => {
 const state = { controller: new AbortController(), overlay: null, stopped: false, step: 0, task: "" };
 const log = (...parts) => process.stderr.write(`[freebuff-use] ${parts.join(" ")}\n`);
 
+// The indicator is the promise we make to the human: while this runs, the screen
+// tells them so. It can only be hidden when that is asked for twice - --headless
+// alone is not enough, because a silent hide is exactly how a run gets scary.
+const hideIndicator = () => Boolean(flag("headless") && flag("acknowledge-safety"));
+
 function createOverlay() {
   const { width } = screen.getPrimaryDisplay().workAreaSize;
   state.overlay = new BrowserWindow({
@@ -34,11 +39,28 @@ function createOverlay() {
   });
   state.overlay.setAlwaysOnTop(true, "screen-saver");
   state.overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  state.overlay.once("ready-to-show", () => {
-    if (flag("headless")) state.overlay.hide();
-    else state.overlay.showInactive();
+  // Resolve only once the pill is actually painted, so the first action never
+  // runs before the human can see that the computer is being used.
+  const painted = new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (!state.overlay || state.overlay.isDestroyed()) return resolve(null);
+      if (hideIndicator()) {
+        state.overlay.hide();
+        log("indicator hidden: --headless and --acknowledge-safety were both passed");
+      } else {
+        state.overlay.showInactive();
+        log("indicator on screen: the \"Freebuff is using your computer\" pill is visible");
+      }
+      resolve(state.overlay);
+    };
+    state.overlay.once("ready-to-show", finish);
+    setTimeout(finish, 2500);
   });
   state.overlay.loadFile(path.join(__dirname, "overlay.html"));
+  state.overlay.painted = painted;
   return state.overlay;
 }
 
@@ -48,7 +70,8 @@ let cursorTimer = null;
 
 // A glowing frame on every display: the "Freebuff is using this computer" ring.
 function createDecorations() {
-  if (flag("headless")) return;
+  if (hideIndicator()) return Promise.resolve([]);
+  const painted = [];
   for (const display of screen.getAllDisplays()) {
     const win = new BrowserWindow({
       x: display.bounds.x,
@@ -69,14 +92,27 @@ function createDecorations() {
     win.setIgnoreMouseEvents(true, { forward: true });
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.loadFile(path.join(__dirname, "decor.html"));
-    win.once("ready-to-show", () => { if (!win.isDestroyed()) win.showInactive(); });
+    painted.push(
+      new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (!win.isDestroyed()) win.showInactive();
+          resolve(win);
+        };
+        win.once("ready-to-show", finish);
+        setTimeout(finish, 2500);
+      }),
+    );
     decorations.push(win);
   }
+  return Promise.all(painted);
 }
 
 // The badge that rides along with the pointer while the agent works.
 function createCursorBadge() {
-  if (flag("headless")) return;
+  if (hideIndicator()) return;
   cursorBadge = new BrowserWindow({
     width: 52,
     height: 52,
@@ -167,34 +203,109 @@ async function main() {
   const { createDesktop } = await import("../src/desktop/index.mjs");
   const { executeActions, describeAction } = await import("../src/actions.mjs");
   const { findElement, elementCenter, closestNames } = await import("../src/screen/view.mjs");
+  const { sameWindow, windowLabel, windowHandle, pointInRect, assertPointInWindow, isFocusSwitch } = await import("../src/screen/guard.mjs");
 
   const driver = createDesktop();
   let lastView = null;
+  // The window the agent works in. Every input event is pinned to it.
+  let pinned = null;
   const observeOptions = {
     process: typeof flag("observe-process") === "string" ? flag("observe-process") : "",
     title: typeof flag("observe-title") === "string" ? flag("observe-title") : "",
   };
-  const observe = async (options = {}) => {
+  const target = () => lastView?.active ?? pinned ?? null;
+  const canGuard = typeof driver.foregroundWindow === "function" && typeof driver.focusWindow === "function";
+
+  const observe = async ({ capture = true, ...options } = {}) => {
     if (typeof driver.observe !== "function") throw new Error("observing the screen is only implemented on Windows so far");
-    lastView = await driver.observe({ ...observeOptions, ...options });
-    const named = (lastView.elements ?? []).filter((e) => (e.name || e.value || "").trim() !== "").length;
-    const mode = SHOT_MODE();
-    const wantsShot = mode === "always" || (mode === "fallback" && named < FALLBACK_MIN());
-    if (wantsShot) {
+    const current = target();
+    const pinnedByFlag = Boolean(observeOptions.process || observeOptions.title);
+    const hold = !pinnedByFlag && current && canGuard ? windowHandle(current) : null;
+    if (hold !== null) {
+      // The human may have raised another window while the agent was thinking.
+      // Keep working in the window the agent is on, and say so out loud.
       try {
-        const jpeg = await captureSmall();
-        lastView.fallbackImage = jpeg.toString("base64");
-        log("observe: " + named + " named elements, screenshot attached (" + Math.round(jpeg.length / 1024) + " KB jpeg)");
+        const foreground = await driver.foregroundWindow();
+        if (foreground?.hwnd && !sameWindow(foreground, current)) {
+          log(`the foreground changed to ${windowLabel(foreground)}; bringing ${windowLabel(current)} back first`);
+          await driver.focusWindow(current);
+        }
       } catch (error) {
-        log("observe: " + named + " named elements, screenshot failed: " + error.message);
+        log(`could not bring ${windowLabel(current)} back: ${error.message}`);
       }
-    } else {
-      log("observe: " + named + " named elements, no screenshot needed");
+    }
+    // Never adopt a different window on our own: keep observing the one the run
+    // is pinned to, so a stolen foreground can only make an action fail, not
+    // redirect it.
+    const viewOptions = hold !== null ? { ...options, hwnd: hold } : options;
+    lastView = await driver.observe({ ...observeOptions, ...viewOptions });
+    if (lastView?.active?.hwnd) {
+      pinned = lastView.active;
+      log(`target window: ${windowLabel(pinned)}`);
+    }
+    if (capture) {
+      const named = (lastView.elements ?? []).filter((e) => (e.name || e.value || "").trim() !== "").length;
+      const mode = SHOT_MODE();
+      const wantsShot = mode === "always" || (mode === "fallback" && named < FALLBACK_MIN());
+      if (wantsShot) {
+        try {
+          const jpeg = await captureSmall();
+          lastView.fallbackImage = jpeg.toString("base64");
+          log("observe: " + named + " named elements, screenshot attached (" + Math.round(jpeg.length / 1024) + " KB jpeg)");
+        } catch (error) {
+          log("observe: " + named + " named elements, screenshot failed: " + error.message);
+        }
+      } else {
+        log("observe: " + named + " named elements, no screenshot needed");
+      }
     }
     return lastView;
   };
+
+  const noteRefocus = (label, result) => {
+    if (result?.refocused) log(`guard: the foreground had changed, brought the window back before the ${label}`);
+    return result;
+  };
+
+  // Every input event is pinned to the observed window: the driver restores it
+  // when it is not in front and refuses the event when that does not work.
+  const withTarget = async (label, send) => {
+    if (!target() && typeof driver.observe === "function") await observe({ capture: false });
+    return noteRefocus(label, await send(target()));
+  };
+
+  // Only actions that are meant to move focus elsewhere (Alt+Tab, a click on
+  // the taskbar) may do so; the agent then follows the window it landed in.
+  const legitimatelyMovesFocus = (action) => {
+    if (action.type === "keypress") return isFocusSwitch(String((action.keys ?? []).join("+")));
+    if (action.type === "click" || action.type === "double_click") {
+      const win = target();
+      if (!win || !Array.isArray(win.rect)) return false;
+      return !pointInRect({ x: Number(action.x), y: Number(action.y) }, win.rect, 2);
+    }
+    return false;
+  };
+
+  const afterAction = async (action) => {
+    if (state.stopped || !canGuard) return;
+    if (!legitimatelyMovesFocus(action)) return;
+    try {
+      const foreground = await driver.foregroundWindow();
+      if (!foreground?.hwnd) return;
+      const current = target();
+      if (current && sameWindow(foreground, current)) return;
+      pinned = foreground;
+      if (lastView) lastView.active = foreground;
+      log(`the agent moved to ${windowLabel(foreground)} itself; following that window`);
+    } catch (error) {
+      log(`could not read the foreground after ${action.type}: ${error.message}`);
+    }
+  };
   const clickElement = async ({ name, index } = {}) => {
-    const view = lastView ?? (await observe());
+    // Re-read the window right before clicking. Everything in the view was
+    // measured a moment ago; acting on an old rectangle is exactly how a click
+    // lands somewhere the agent never meant to touch.
+    const view = await observe({ capture: false });
     const element = findElement(view, { name, index });
     if (!element) {
       const near = closestNames(view, name).map((n) => JSON.stringify(n)).join(", ");
@@ -202,7 +313,9 @@ async function main() {
     }
     const center = elementCenter(element);
     if (!center) throw new Error("that element has no usable rectangle");
-    return driver.click(center.x, center.y);
+    assertPointInWindow(center, view.active, `the click on ${JSON.stringify(name ?? index)}`);
+    const result = await driver.click(center.x, center.y, "left", [], { target: view.active });
+    return noteRefocus("click", result);
   };
   const computer = {
     observe,
@@ -210,21 +323,28 @@ async function main() {
     environment: driver.name,
     size: () => driver.size(),
     screenshot: captureScreen,
-    click: (...a) => driver.click(...a),
-    doubleClick: (...a) => driver.doubleClick(...a),
+    click: (x, y, button, keys) => withTarget("click", (t) => driver.click(x, y, button, keys, { target: t })),
+    doubleClick: (x, y, keys) => withTarget("double click", (t) => driver.doubleClick(x, y, keys, { target: t })),
     move: (...a) => driver.move(...a),
-    drag: (...a) => driver.drag(...a),
-    scroll: (...a) => driver.scroll(...a),
-    type: (...a) => driver.type(...a),
-    keypress: (...a) => driver.keypress(...a),
+    drag: (path, keys) => withTarget("drag", (t) => driver.drag(path, keys, { target: t })),
+    scroll: (x, y, deltaX, deltaY) => withTarget("scroll", (t) => driver.scroll(x, y, deltaX, deltaY, { target: t })),
+    type: (text) => withTarget("type", (t) => driver.type(text, { target: t })),
+    keypress: (combo) => {
+      if (isFocusSwitch(combo)) {
+        log(`key ${combo}: this one is meant to change the window, so the guard stays out of the way`);
+        return driver.keypress(combo, {});
+      }
+      return withTarget("keypress", (t) => driver.keypress(combo, { target: t }));
+    },
     wait: (...a) => driver.wait(...a),
   };
 
   const task = typeof flag("task") === "string" ? flag("task") : "";
   const script = typeof flag("actions") === "string" ? JSON.parse(flag("actions")) : null;
 
-  createOverlay();
-  createDecorations();
+  const overlay = createOverlay();
+  await createDecorations();
+  if (overlay?.painted) await overlay.painted;
   createCursorBadge();
   app.on("web-contents-created", () => {});
   ipcMain.on("stop", () => stop("button"));
@@ -234,9 +354,12 @@ async function main() {
 
   state.task = task || "scripted run";
   update({ phase: "running", task: state.task, step: 0 });
-  log(`overlay ready, platform=${driver.name}, task=${JSON.stringify(state.task)}`);
+  log(`indicator ${hideIndicator() ? "hidden by request" : "visible"}, platform=${driver.name}, task=${JSON.stringify(state.task)}`);
 
   try {
+    // Pin the window the run starts in, before anything can move it.
+    const willAct = script ? script.length > 0 : Boolean(task);
+    if (willAct) await observe({ capture: false }).catch((error) => log("could not pin a starting window: " + error.message));
     if (script) {
       update({ phase: "running", task: "scripted actions", step: 0 });
       await executeActions(computer, script, {
@@ -248,6 +371,7 @@ async function main() {
           }
           log(`action ${describeAction(action)}`);
         },
+        afterAction,
       });
       if (flag("shot-out")) {
         const png = await captureScreen();
@@ -265,6 +389,7 @@ async function main() {
         signal: state.controller.signal,
         maxSteps: Number(flag("max-steps") || 40),
         acknowledgeSafety: Boolean(flag("acknowledge-safety")),
+        afterAction,
         onStep: ({ step, summary }) => {
           state.step = step;
           log(`step ${step}: ${summary}`);

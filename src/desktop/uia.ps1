@@ -1,6 +1,7 @@
 param(
   [string]$Process = "",
   [string]$Title = "",
+  [long]$Hwnd = 0,
   [int]$MaxDepth = 14,
   [int]$MaxNodes = 700
 )
@@ -22,6 +23,15 @@ public class FbWin {
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool alt);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, IntPtr e);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   public struct RECT { public int Left, Top, Right, Bottom; }
 }
 "@
@@ -32,10 +42,48 @@ function Get-Title([IntPtr]$h) {
   return $sb.ToString()
 }
 
+# Windows blocks SetForegroundWindow from a background process; attaching this
+# thread to the foreground thread and, failing that, a synthetic Alt press, are
+# the two accepted ways around it.
+function Show-FbWindow([IntPtr]$h) {
+  if ([FbWin]::GetForegroundWindow() -eq $h) { return }
+  if ([FbWin]::IsIconic($h)) { [void][FbWin]::ShowWindow($h, 9) } else { [void][FbWin]::ShowWindow($h, 5) }
+  $fgPid = 0
+  $hPid = 0
+  $fgThread = [FbWin]::GetWindowThreadProcessId([FbWin]::GetForegroundWindow(), [ref]$fgPid)
+  $hThread = [FbWin]::GetWindowThreadProcessId($h, [ref]$hPid)
+  $ourThread = [FbWin]::GetCurrentThreadId()
+  $attached = New-Object System.Collections.ArrayList
+  foreach ($t in @($fgThread, $hThread)) {
+    if ($t -ne 0 -and $t -ne $ourThread -and -not $attached.Contains($t)) {
+      if ([FbWin]::AttachThreadInput($ourThread, $t, $true)) { [void]$attached.Add($t) }
+    }
+  }
+  try {
+    [void][FbWin]::BringWindowToTop($h)
+    [void][FbWin]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x0001 -bor 0x0002 -bor 0x0040)
+    [void][FbWin]::SetForegroundWindow($h)
+    [void][FbWin]::SetFocus($h)
+    if ([FbWin]::GetForegroundWindow() -ne $h) {
+      [FbWin]::keybd_event(0x12, 0, 0, [IntPtr]::Zero)
+      [FbWin]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
+      [void][FbWin]::SetForegroundWindow($h)
+    }
+    if ([FbWin]::GetForegroundWindow() -ne $h) { [FbWin]::SwitchToThisWindow($h, $true) }
+  } finally {
+    foreach ($t in $attached) { [void][FbWin]::AttachThreadInput($ourThread, $t, $false) }
+  }
+  Start-Sleep -Milliseconds 250
+}
+
 # Find and activate the requested window so we observe what the user is working in,
 # not whatever happens to be in front while this script starts.
 $target = [IntPtr]::Zero
-if ($Process -ne "" -or $Title -ne "") {
+if ($Hwnd -ne 0 -and [FbWin]::IsWindow([IntPtr]$Hwnd)) {
+  $target = [IntPtr]$Hwnd
+  Show-FbWindow $target
+  Start-Sleep -Milliseconds 100
+} elseif ($Process -ne "" -or $Title -ne "") {
   $found = [IntPtr]::Zero
   $cb = [FbWin+EnumProc]{
     param($h, $p)
@@ -54,9 +102,8 @@ if ($Process -ne "" -or $Title -ne "") {
   [void][FbWin]::EnumWindows($cb, [IntPtr]::Zero)
   if ($script:found -ne [IntPtr]::Zero) {
     $target = $script:found
-    [void][FbWin]::ShowWindow($target, 9)
-    [void][FbWin]::SetForegroundWindow($target)
-    Start-Sleep -Milliseconds 350
+    Show-FbWindow $target
+    Start-Sleep -Milliseconds 100
   }
 }
 if ($target -eq [IntPtr]::Zero) { $target = [FbWin]::GetForegroundWindow() }
@@ -128,6 +175,7 @@ $result = [ordered]@{
     title   = $title
     process = $(if ($proc) { $proc.ProcessName } else { "" })
     pid     = [int]$procId
+    hwnd    = [int64]$target
     rect    = @($rect.Left, $rect.Top, ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top))
   }
   stats    = [ordered]@{ nodes = $nodes.Count; visited = $visited; truncated = ($queue.Count -gt 0) }

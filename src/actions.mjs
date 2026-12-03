@@ -42,11 +42,12 @@ export async function executeAction(computer, action, defaultWaitMs = 1000) {
   }
 }
 
-export async function executeActions(computer, actions, { onAction, defaultWaitMs = 1000 } = {}) {
+export async function executeActions(computer, actions, { onAction, afterAction, defaultWaitMs = 1000 } = {}) {
   if (!Array.isArray(actions)) throw new TypeError("a computer call must carry an actions array");
   for (const action of actions) {
     if (onAction) await onAction(action);
     await executeAction(computer, action, defaultWaitMs);
+    if (afterAction) await afterAction(action);
   }
 }
 

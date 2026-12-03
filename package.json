@@ -14,7 +14,7 @@
   "scripts": {
     "start": "node src/cli.mjs",
     "doctor": "node src/cli.mjs doctor",
-    "test": "node --test test/actions.test.mjs"
+    "test": "node --test test/actions.test.mjs test/guard.test.mjs"
   },
   "files": [
     "src",

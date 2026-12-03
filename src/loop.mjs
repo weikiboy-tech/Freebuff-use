@@ -24,6 +24,11 @@ export const SYSTEM_INSTRUCTIONS = [
   '{"type":"scroll","x":10,"y":20,"scroll_y":-300}',
   '{"type":"wait","ms":500}',
   "",
+  "The window you see is kept in front for you. If the user brings another window",
+  "forward, it is pushed back before your next action, so your coordinates always",
+  "belong to the window you observed. To work in another app, use Alt+Tab or click",
+  "its taskbar entry: that switch is allowed and followed.",
+  "",
   "Batch related actions in one reply, keep them short, and set done:true as soon as",
   "the task is finished. Never open the user's private data unless the task needs it.",
 ].join("\n");
@@ -83,6 +88,7 @@ export async function runComputerUse(options) {
     maxSteps = 40,
     onStep,
     onAction,
+    afterAction,
     signal,
   } = options;
 
@@ -119,6 +125,7 @@ export async function runComputerUse(options) {
         assertRunning(signal);
         if (onAction) await onAction(action);
       },
+      afterAction,
     });
 
     assertRunning(signal);

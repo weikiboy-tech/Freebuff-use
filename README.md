@@ -25,7 +25,12 @@ overlay says **"Freebuff is using your computer"** with a **Stop** button and
 - A small Freebuff badge rides next to the pointer and shows where the agent
   is acting right now.
 - Both are click-through and never take focus, so they cannot get in the way of
-  what is being controlled. `--headless` hides them.
+  what is being controlled.
+- The indicator is shown before the first action, not while the run warms up:
+  the run waits until the pill is painted.
+- It cannot be hidden by accident. `--headless` on its own no longer hides it;
+  both `--headless` and `--acknowledge-safety` are needed, and the log then says
+  `indicator hidden` out loud.
 
 ## How it sees
 
@@ -58,6 +63,36 @@ and games or canvas apps expose no tree at all. That is exactly where the fallba
 - Measured: an Electron window (2 named elements) attaches a 90 KB JPEG, a
   Chrome page with 139 named elements attaches nothing, `--screenshots never`
   stays text only, `--screenshots always` attaches even when the tree is rich.
+
+## Never in the wrong window
+
+The agent acts on the window it observed - never on whatever happens to be in
+front. Clicking into a window the model only *looked* at is the worst failure a
+computer-use agent can have, so it is guarded at several layers:
+
+- Every observation carries the window's OS handle (`hwnd`), not just a title.
+- The run pins that window as its target and keeps observing *it*, so a window
+the human raises cannot silently become the target.
+- A named element is never clicked from an old view: the window is read again
+  immediately before the click, and the element's rectangle must still lie inside
+  that window.
+- Every input event - click, double click, drag, scroll, type, keypress - is
+  guarded inside the very PowerShell process that sends it. If the pinned window
+  is not in front it is brought back first (`AttachThreadInput` plus an Alt press,
+  because Windows refuses `SetForegroundWindow` from a background process). If it
+  still is not in front, the event is **not sent** and the action fails with a
+  readable error instead.
+- `Alt+Tab` and the Windows key are allowed on purpose, and the agent follows the
+  window it lands in. `Alt+F4` is guarded, so it can only close the window the
+  agent is working in.
+- Typing is guarded the same way - text can no longer land in a chat window that
+  happened to be in front.
+
+Measured once on a real desktop with two overlapping Explorer windows: with the
+second window raised in front, a click aimed at the first reported
+`refocused=true`, the foreground moved back, the text `GUARD` ended up in the
+search box of window A and window B stayed empty. A click carrying a dead window
+handle was refused with `WindowGuardError` and no pixel was touched.
 
 ### Measured on Windows 11, 1920x1080
 
@@ -98,18 +133,21 @@ Environment: `OPENAI_COMPUTER_MODEL` (default `computer-use-preview`),
     src/loop.mjs           the model loop
     src/actions.mjs        action space + dispatcher
     src/keys.mjs           key/button translation
+    src/screen/guard.mjs   the window guard every input event goes through
     src/desktop/*.mjs      per-OS input drivers
     src/cli.mjs            run / act / doctor
 
 ## Status
 
-- Unit tests: `npm test`, 6/6 on Windows.
+- Unit tests: `npm test`, 12/12 on Windows (actions plus the focus guard).
 - Verified on Windows 11 against a real desktop: the overlay renders above other
   windows, the global Escape shortcut registers, the user32 driver moves the
   real pointer and scrolls live windows, and `act --shot-out` writes a
   full-screen PNG (3840x1080) through Electron's desktopCapturer.
 - Verified earlier on Linux/X11: same capture and overlay on a virtual display.
-- Not verified: a click landing inside a third-party window (the driver sends
-  it, but no automated assertion confirmed the effect), and the model loop,
-  which needs `OPENAI_API_KEY`.
+- Verified on a real desktop: the focus guard described above, including the
+  refusal path, with two overlapping Explorer windows.
+- Not verified: the model loop, which needs `OPENAI_API_KEY`, and the guard on
+  Linux/macOS (those drivers still report no window handle, so the check falls
+  back to process plus title).
 - The macOS driver is implemented but has not been run.

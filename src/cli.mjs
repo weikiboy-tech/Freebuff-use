@@ -26,7 +26,10 @@ const HELP = `freebuff-use - let an agent use this computer
   freebuff-use doctor
       Check platform, driver, permissions and API key.
 
-Options: --model, --max-steps, --acknowledge-safety, --headless
+Options: --model, --max-steps, --screenshots fallback|always|never
+         --fallback-min N, --process NAME, --title TEXT
+         --headless (the "Freebuff is using your computer" indicator is only
+         hidden together with --acknowledge-safety)
 `;
 
 const argv = process.argv.slice(2);
