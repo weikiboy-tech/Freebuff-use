@@ -1,6 +1,6 @@
 {
   "name": "freebuff-use",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Desktop computer use for Freebuff: full screen, real mouse and keyboard, a visible overlay and Escape to stop.",
   "license": "MIT",
   "type": "module",
